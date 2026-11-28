@@ -22,7 +22,7 @@ window.SPACES = [
     "id": "metzger",
     "title": "Metzger Farm Open Space",
     "subtitle": "Westminster, Colorado",
-    "place_id": 141434,
+    "place_id": 122139,
     "description": "Metzger Farm, Est. 1943",
     "image": "spaces/metzger/metzger-image.jpeg",
     "thumb": "spaces/metzger/thumb.jpg",
@@ -102,6 +102,8 @@ window.SPACES = [
     "subtitle": "Broomfield, Colorado",
     "place_id": 243491,
     "description": "",
+    "image": "spaces/lac-amora/lac-amora.jpg",
+    "thumb": "spaces/lac-amora/thumb.jpg",
     "location": [
       39.9326,
       -105.107
@@ -116,6 +118,19 @@ window.SPACES = [
     "location": [
       39.94,
       -105.0864
+    ]
+  },
+  {
+    "id": "alexx-and-michaels-pond",
+    "title": "Alexx and Michael's Pond",
+    "subtitle": "Broomfield, Colorado",
+    "place_id": 243732,
+    "description": "",
+    "image": "spaces/alexx-and-michaels-pond/alexx-and-michaels-pond.jpg",
+    "thumb": "spaces/alexx-and-michaels-pond/thumb.jpg",
+    "location": [
+      39.935,
+      -105.0171
     ]
   }
 ];

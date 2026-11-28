@@ -8,9 +8,9 @@ window.HELP_TASKS = {
    "needs_id": 1751
   },
   "metzger": {
-   "phenology": 414,
+   "phenology": 408,
    "pollinator_plants": 22,
-   "needs_id": 375
+   "needs_id": 373
   },
   "plaster-reservoir": {
    "phenology": 168,
@@ -46,6 +46,11 @@ window.HELP_TASKS = {
    "phenology": 195,
    "pollinator_plants": 12,
    "needs_id": 137
+  },
+  "alexx-and-michaels-pond": {
+   "phenology": 62,
+   "pollinator_plants": 1,
+   "needs_id": 63
   }
  }
 };
