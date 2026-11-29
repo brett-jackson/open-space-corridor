@@ -132,5 +132,27 @@ window.SPACES = [
       39.935,
       -105.0171
     ]
+  },
+  {
+    "id": "willow-run",
+    "title": "Willow Run Open Space",
+    "subtitle": "Broomfield, Colorado",
+    "place_id": 243748,
+    "description": "",
+    "location": [
+      39.9223,
+      -105.0187
+    ]
+  },
+  {
+    "id": "wildgrass",
+    "title": "Wildgrass Open Space",
+    "subtitle": "Broomfield, Colorado",
+    "place_id": 243749,
+    "description": "",
+    "location": [
+      39.9696,
+      -105.0539
+    ]
   }
 ];
