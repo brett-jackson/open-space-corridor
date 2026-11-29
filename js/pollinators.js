@@ -442,13 +442,25 @@
             node.classList.toggle("is-active", Boolean(focus && hit));
             node.classList.toggle("is-dim", Boolean(focus && !hit));
         });
-        rendered.nodeEls.forEach(({ node, type, id }) => {
+        rendered.nodeEls.forEach(({ node, label, type, id }) => {
             const hit = nodeMatchesFocus(type, id, focus, rendered.links);
             const exact = Boolean(focus && focus.type === type && focus.id === id);
             node.classList.toggle("is-selected", exact);
             node.classList.toggle("is-active", Boolean(focus && hit));
             node.classList.toggle("is-dim", Boolean(focus && !hit));
+            if (label) {
+                label.classList.toggle("is-selected", exact);
+                label.classList.toggle("is-active", Boolean(focus && hit));
+                label.classList.toggle("is-dim", Boolean(focus && !hit));
+            }
         });
+        if (rendered.hullEls) {
+            rendered.hullEls.forEach(({ node, members }) => {
+                const hit = members.some((m) => nodeMatchesFocus(m.type, m.id, focus, rendered.links));
+                node.classList.toggle("is-active", Boolean(focus && hit));
+                node.classList.toggle("is-dim", Boolean(focus && !hit));
+            });
+        }
     }
 
     function selectTarget(target) {
@@ -794,6 +806,138 @@
         }
     }
 
+    const CLUSTER_COLORS = ["#5cc8ff", "#f5b841", "#c792ff", "#58c9b9", "#6fbf73", "#f08c7d"];
+
+    // Deterministic multi-level modularity (Louvain) clustering on weighted edges
+    function detectCommunities(nodes, edges) {
+        const idx = new Map(nodes.map((n, i) => [n.key, i]));
+        let curNodes = nodes.map((_, i) => [i]);
+        let curEdges = edges.map((e) => ({ u: idx.get(e.a.key), v: idx.get(e.b.key), w: Math.log1p(e.link.count) }));
+        const m2 = curEdges.reduce((s, e) => s + 2 * e.w, 0) || 1;
+
+        for (let level = 0; level < 3; level++) {
+            const n = curNodes.length;
+            const adj = Array.from({ length: n }, () => new Map());
+            const deg = new Float64Array(n);
+            for (let i = 0; i < curEdges.length; i++) {
+                const { u, v, w } = curEdges[i];
+                if (u === v) { deg[u] += 2 * w; continue; }
+                adj[u].set(v, (adj[u].get(v) || 0) + w);
+                adj[v].set(u, (adj[v].get(u) || 0) + w);
+                deg[u] += w;
+                deg[v] += w;
+            }
+            const comm = Int32Array.from({ length: n }, (_, i) => i);
+            const tot = Float64Array.from(deg);
+            let anyMoved = false;
+            for (let pass = 0; pass < 20; pass++) {
+                let moved = 0;
+                for (let u = 0; u < n; u++) {
+                    const cu = comm[u];
+                    const ku = deg[u];
+                    tot[cu] -= ku;
+                    const ws = new Map();
+                    adj[u].forEach((w, v) => {
+                        const cv = comm[v];
+                        ws.set(cv, (ws.get(cv) || 0) + w);
+                    });
+                    let bestC = cu;
+                    let bestG = 0;
+                    ws.forEach((wIn, c) => {
+                        const g = wIn - (tot[c] * ku) / m2;
+                        if (g > bestG + 1e-9) { bestG = g; bestC = c; }
+                    });
+                    comm[u] = bestC;
+                    tot[bestC] += ku;
+                    if (bestC !== cu) { moved++; anyMoved = true; }
+                }
+                if (!moved) break;
+            }
+            if (!anyMoved) break;
+            const mapC = new Map();
+            const nextNodes = [];
+            for (let u = 0; u < n; u++) {
+                const c = comm[u];
+                if (!mapC.has(c)) { mapC.set(c, nextNodes.length); nextNodes.push([]); }
+                const target = nextNodes[mapC.get(c)];
+                for (let j = 0; j < curNodes[u].length; j++) target.push(curNodes[u][j]);
+            }
+            const nextEdgeMap = new Map();
+            for (let i = 0; i < curEdges.length; i++) {
+                const { u, v, w } = curEdges[i];
+                const nu = mapC.get(comm[u]);
+                const nv = mapC.get(comm[v]);
+                const a = nu < nv ? nu : nv;
+                const b = nu < nv ? nv : nu;
+                const k = a + ":" + b;
+                nextEdgeMap.set(k, (nextEdgeMap.get(k) || 0) + w);
+            }
+            curNodes = nextNodes;
+            curEdges = [];
+            nextEdgeMap.forEach((w, k) => {
+                const parts = k.split(":");
+                curEdges.push({ u: Number(parts[0]), v: Number(parts[1]), w });
+            });
+        }
+
+        const clusters = curNodes.map((arr) => {
+            const members = arr.map((i) => nodes[i]);
+            members.sort((a, b) => (b.degree * 3 + b.total) - (a.degree * 3 + a.total) || a.id - b.id);
+            const totalObs = members.reduce((s, m) => s + m.total, 0);
+            return { members, totalObs };
+        });
+        clusters.sort((a, b) => b.members.length - a.members.length || b.totalObs - a.totalObs);
+        clusters.forEach((cl, ci) => {
+            cl.id = ci;
+            cl.members.forEach((m) => {
+                m.cluster = ci;
+                m.clusterSize = cl.members.length;
+            });
+        });
+        return clusters;
+    }
+
+    // Smooth closed quadratic hull around padded cluster members
+    function clusterHullPath(members, pad) {
+        const pts = [];
+        for (let i = 0; i < members.length; i++) {
+            const m = members[i];
+            const rad = m.r + pad;
+            for (let k = 0; k < 8; k++) {
+                const ang = (k * Math.PI) / 4;
+                pts.push({ x: m.x + Math.cos(ang) * rad, y: m.y + Math.sin(ang) * rad });
+            }
+        }
+        pts.sort((a, b) => a.x - b.x || a.y - b.y);
+        const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+        const lower = [];
+        for (let i = 0; i < pts.length; i++) {
+            while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], pts[i]) <= 0) lower.pop();
+            lower.push(pts[i]);
+        }
+        const upper = [];
+        for (let i = pts.length - 1; i >= 0; i--) {
+            while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], pts[i]) <= 0) upper.pop();
+            upper.push(pts[i]);
+        }
+        lower.pop();
+        upper.pop();
+        const hull = lower.concat(upper);
+        const n = hull.length;
+        if (n < 3) return "";
+        const mx0 = (hull[n - 1].x + hull[0].x) * 0.5;
+        const my0 = (hull[n - 1].y + hull[0].y) * 0.5;
+        let d = `M${mx0.toFixed(1)},${my0.toFixed(1)}`;
+        for (let i = 0; i < n; i++) {
+            const cur = hull[i];
+            const nxt = hull[(i + 1) % n];
+            const mx = (cur.x + nxt.x) * 0.5;
+            const my = (cur.y + nxt.y) * 0.5;
+            d += ` Q${cur.x.toFixed(1)},${cur.y.toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)}`;
+        }
+        return d + " Z";
+    }
+
     function renderForceNetwork(result) {
         const { shown: links } = result;
         const maxCount = Math.max(...links.map((l) => l.count), 1);
@@ -807,7 +951,7 @@
                 const taxon = type === "insect" ? DATA.insects[id] : DATA.plants[id];
                 nodeMap.set(key, {
                     key, type, id, taxon,
-                    total: 0, degree: 0, comp: 0, compSize: 1,
+                    total: 0, degree: 0, comp: 0, compSize: 1, cluster: 0, clusterSize: 1,
                     x: 0, y: 0, vx: 0, vy: 0, fx: null, fy: null,
                     r: 13, mass: 1,
                 });
@@ -823,7 +967,7 @@
             b.total += l.count; b.degree += 1;
             adj.get(a.key).push(b);
             adj.get(b.key).push(a);
-            return { a, b, link: l };
+            return { a, b, link: l, sameCluster: true };
         });
 
         const nodes = [...nodeMap.values()];
@@ -831,8 +975,8 @@
         const width = Math.max(320, stageEl.clientWidth || 720);
         const narrow = width < 560;
         const height = narrow
-            ? Math.max(420, Math.min(520, Math.round(width * 1.18)))
-            : Math.max(480, Math.min(590, Math.round(width * 0.62)));
+            ? Math.max(440, Math.min(540, Math.round(width * 1.22)))
+            : Math.max(520, Math.min(640, Math.round(width * 0.66)));
 
         nodes.forEach((n) => {
             if (narrow) {
@@ -840,16 +984,15 @@
             } else if (N > 140) {
                 n.r = 7.5 + Math.min(7, Math.sqrt(n.total) * 1.25);
             } else if (N > 55) {
-                n.r = 10 + Math.min(9.5, Math.sqrt(n.total) * 1.6);
+                n.r = 9.5 + Math.min(9, Math.sqrt(n.total) * 1.55);
             } else {
                 n.r = 12 + Math.min(11.5, Math.sqrt(n.total) * 1.9);
             }
             n.mass = 1 + Math.min(2.2, Math.log1p(n.degree) * 0.45);
         });
 
-        // Connected components: place main web at center, smaller islands on an elliptical ring matching aspect ratio
+        // Connected components (for small-island gravity multiplier)
         const seen = new Set();
-        const components = [];
         nodes.forEach((start) => {
             if (seen.has(start.key)) return;
             const comp = [];
@@ -862,31 +1005,96 @@
                     if (!seen.has(nb.key)) { seen.add(nb.key); q.push(nb); }
                 });
             }
-            comp.sort((x, y) => y.degree - x.degree || y.total - x.total || x.id - y.id);
-            components.push(comp);
+            comp.forEach((n) => { n.compSize = comp.length; });
         });
-        components.sort((a, b) => b.length - a.length || b[0].total - a[0].total);
 
+        // Detect ecological communities and mark intra- vs cross-cluster bridge links
+        const clusters = detectCommunities(nodes, edges);
+        const K = clusters.length;
+        edges.forEach((e) => { e.sameCluster = e.a.cluster === e.b.cluster; });
+
+        // Lay out cluster super-nodes first so strongly linked communities sit side-by-side with clear breathing room
         const aspect = width / height;
         const golden = Math.PI * (3 - Math.sqrt(5));
-        const mainSpread = Math.sqrt(Math.max(1, components[0].length)) * 46;
-        components.forEach((comp, ci) => {
-            const ringR = mainSpread + 125 + Math.sqrt(ci) * 44;
-            const cx = ci === 0 ? 0 : Math.cos(ci * golden) * ringR * Math.max(1, aspect * 0.92);
-            const cy = ci === 0 ? 0 : Math.sin(ci * golden) * ringR * 0.85;
-            comp.forEach((n, ni) => {
-                n.comp = ci;
-                n.compSize = comp.length;
+        const superNodes = clusters.map((cl, ci) => {
+            const rad = Math.sqrt(cl.members.length) * (N > 140 ? 24 : 30) + 22;
+            const ring = ci === 0 ? 0 : Math.sqrt(ci) * 140;
+            return {
+                id: ci,
+                r: rad,
+                size: cl.members.length,
+                x: Math.cos(ci * golden) * ring * Math.max(1, aspect * 0.95),
+                y: Math.sin(ci * golden) * ring * 0.85,
+                vx: 0,
+                vy: 0,
+            };
+        });
+        const superEdgeMap = new Map();
+        edges.forEach((e) => {
+            if (e.sameCluster) return;
+            const a = Math.min(e.a.cluster, e.b.cluster);
+            const b = Math.max(e.a.cluster, e.b.cluster);
+            const k = a + ":" + b;
+            superEdgeMap.set(k, (superEdgeMap.get(k) || 0) + Math.log1p(e.link.count));
+        });
+        const superEdges = [];
+        superEdgeMap.forEach((w, k) => {
+            const [u, v] = k.split(":").map(Number);
+            superEdges.push({ a: superNodes[u], b: superNodes[v], w });
+        });
+
+        const superGap = narrow ? 40 : (N > 140 ? 50 : 74);
+        const superGx = narrow ? 0.016 : 0.0065;
+        const superGy = narrow ? 0.016 : 0.032;
+        for (let t = 0; t < 80; t++) {
+            const a = Math.max(0.08, 1 - t / 80);
+            for (let i = 0; i < K; i++) {
+                const u = superNodes[i];
+                u.vx += -u.x * superGx * a;
+                u.vy += -u.y * superGy * a;
+                for (let j = i + 1; j < K; j++) {
+                    const v = superNodes[j];
+                    let dx = v.x - u.x, dy = v.y - u.y;
+                    let d = Math.hypot(dx, dy) || 0.1;
+                    const minD = u.r + v.r + superGap;
+                    if (d < minD) {
+                        const push = ((minD - d) / d) * 0.44 * a;
+                        u.vx -= dx * push; u.vy -= dy * push;
+                        v.vx += dx * push; v.vy += dy * push;
+                    }
+                }
+            }
+            for (let i = 0; i < superEdges.length; i++) {
+                const { a: u, b: v, w } = superEdges[i];
+                const dx = v.x - u.x, dy = v.y - u.y;
+                const d = Math.hypot(dx, dy) || 0.1;
+                const ideal = u.r + v.r + superGap * 1.15;
+                const pull = ((d - ideal) / d) * 0.042 * Math.min(2.5, Math.sqrt(w)) * a;
+                u.vx += dx * pull; u.vy += dy * pull;
+                v.vx -= dx * pull; v.vy -= dy * pull;
+            }
+            for (let i = 0; i < K; i++) {
+                const u = superNodes[i];
+                u.vx *= 0.75; u.vy *= 0.75;
+                u.x += u.vx; u.y += u.vy;
+            }
+        }
+
+        // Seed nodes tightly inside their community's region
+        clusters.forEach((cl, ci) => {
+            const sn = superNodes[ci];
+            cl.members.forEach((n, ni) => {
                 const ang = ni * golden + ((n.id * 2654435761) % 360) * 0.0005;
-                const rad = ni === 0 ? 0 : Math.sqrt(ni) * 34;
-                n.x = cx + Math.cos(ang) * rad * Math.max(1, aspect * 0.85);
-                n.y = cy + Math.sin(ang) * rad;
+                const rad = ni === 0 ? 0 : Math.sqrt(ni) * 24;
+                n.x = sn.x + Math.cos(ang) * rad;
+                n.y = sn.y + Math.sin(ang) * rad;
             });
         });
 
-        const baseRepulse = N > 140 ? 2200 : (N > 55 ? 5800 : 8200);
-        const baseRest = N > 140 ? 34 : (N > 55 ? 58 : 74);
-        const collPad = narrow ? 7 : (N > 140 ? 8 : 16);
+        const baseRepulse = N > 140 ? 1900 : (N > 55 ? 4600 : 7200);
+        const baseRest = N > 140 ? 32 : (N > 55 ? 50 : 68);
+        const collPad = narrow ? 7 : (N > 140 ? 8 : 14);
+        const multiCluster = clusters.filter((c) => c.members.length >= 4).length >= 2;
 
         function collide(pad) {
             if (N <= 220) {
@@ -944,23 +1152,82 @@
             }
         }
 
-        function stepSim(alpha, repulse, restGap, centerX, centerY, gravX, gravY, pad, clampBox) {
+        const cSumX = new Float64Array(K);
+        const cSumY = new Float64Array(K);
+        const cRad = new Float64Array(K);
+
+        function stepSim(alpha, repulse, restGap, centerX, centerY, gravX, gravY, pad, clampBox, useClusterForces) {
             const tree = buildQuadtree(nodes);
             for (let i = 0; i < N; i++) {
                 const n = nodes[i];
                 applyRepulsion(tree, n, repulse * alpha, 44, 0.75);
-                const mult = n.compSize <= 3 ? 1.45 : 1.0;
+                const mult = n.compSize <= 3 ? 1.35 : 1.0;
                 n.vx += (centerX - n.x) * gravX * mult * alpha;
                 n.vy += (centerY - n.y) * gravY * mult * alpha;
             }
+
+            // Modular cohesion + inter-cluster separation keep communities visually distinct
+            if (useClusterForces && multiCluster) {
+                for (let ci = 0; ci < K; ci++) {
+                    const ms = clusters[ci].members;
+                    let sx = 0, sy = 0;
+                    for (let j = 0; j < ms.length; j++) { sx += ms[j].x; sy += ms[j].y; }
+                    const cx = sx / ms.length, cy = sy / ms.length;
+                    cSumX[ci] = cx; cSumY[ci] = cy;
+                    let maxR = 20;
+                    for (let j = 0; j < ms.length; j++) {
+                        const dist = Math.hypot(ms[j].x - cx, ms[j].y - cy) + ms[j].r;
+                        if (dist > maxR) maxR = dist;
+                    }
+                    cRad[ci] = maxR;
+                    if (ms.length >= 3) {
+                        const coh = 0.032 * alpha;
+                        for (let j = 0; j < ms.length; j++) {
+                            const m = ms[j];
+                            if (m.fx !== null) continue;
+                            m.vx += (cx - m.x) * coh;
+                            m.vy += (cy - m.y) * coh;
+                        }
+                    }
+                }
+                const cGap = restGap * 1.08;
+                for (let i = 0; i < K; i++) {
+                    if (clusters[i].members.length < 3) continue;
+                    for (let j = i + 1; j < K; j++) {
+                        if (clusters[j].members.length < 3) continue;
+                        let dx = cSumX[j] - cSumX[i];
+                        let dy = cSumY[j] - cSumY[i];
+                        let d = Math.hypot(dx, dy) || 0.1;
+                        const minD = cRad[i] + cRad[j] + cGap;
+                        if (d < minD) {
+                            const push = ((minD - d) / d) * 0.075 * alpha;
+                            const mi = clusters[i].members, mj = clusters[j].members;
+                            for (let p = 0; p < mi.length; p++) {
+                                if (mi[p].fx === null) { mi[p].vx -= dx * push; mi[p].vy -= dy * push; }
+                            }
+                            for (let p = 0; p < mj.length; p++) {
+                                if (mj[p].fx === null) { mj[p].vx += dx * push; mj[p].vy += dy * push; }
+                            }
+                        }
+                    }
+                }
+            }
+
             for (let i = 0; i < edges.length; i++) {
                 const e = edges[i];
                 const dx = e.b.x - e.a.x;
                 const dy = e.b.y - e.a.y;
                 const d = Math.hypot(dx, dy) || 0.01;
                 const wFactor = 1 + 0.45 * Math.log1p(e.link.count);
-                const ideal = (e.a.r + e.b.r) + restGap / (1 + 0.25 * Math.log1p(e.link.count));
-                const f = ((d - ideal) / d) * 0.095 * wFactor * alpha;
+                let ideal, spring;
+                if (e.sameCluster || !multiCluster) {
+                    ideal = (e.a.r + e.b.r) + (restGap * 0.72) / (1 + 0.25 * Math.log1p(e.link.count));
+                    spring = 0.135;
+                } else {
+                    ideal = (e.a.r + e.b.r) + restGap * 2.35;
+                    spring = 0.02;
+                }
+                const f = ((d - ideal) / d) * spring * wFactor * alpha;
                 e.a.vx += dx * f; e.a.vy += dy * f;
                 e.b.vx -= dx * f; e.b.vy -= dy * f;
             }
@@ -990,23 +1257,23 @@
         }
 
         // Anisotropic gravity spreads clusters across the full horizontal width of the stage
-        const gxPre = narrow ? 0.016 : 0.0085;
-        const gyPre = narrow ? 0.014 : 0.0165;
-        const preTicks = N > 220 ? 150 : 240;
+        const gxPre = narrow ? 0.014 : 0.0045;
+        const gyPre = narrow ? 0.014 : 0.019;
+        const preTicks = N > 220 ? 160 : 250;
         for (let t = 0; t < preTicks; t++) {
             const alpha = Math.max(0.03, 1 - t / preTicks);
-            stepSim(alpha, baseRepulse, baseRest, 0, 0, gxPre, gyPre, collPad, false);
+            stepSim(alpha, baseRepulse, baseRest, 0, 0, gxPre, gyPre, collPad, false, true);
         }
 
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         nodes.forEach((n) => {
-            minX = Math.min(minX, n.x - n.r - 14);
-            maxX = Math.max(maxX, n.x + n.r + 14);
-            minY = Math.min(minY, n.y - n.r - 10);
-            maxY = Math.max(maxY, n.y + n.r + 20);
+            minX = Math.min(minX, n.x - n.r - 18);
+            maxX = Math.max(maxX, n.x + n.r + 18);
+            minY = Math.min(minY, n.y - n.r - 16);
+            maxY = Math.max(maxY, n.y + n.r + 22);
         });
-        const padX = narrow ? 20 : 48;
-        const padY = narrow ? 20 : 30;
+        const padX = narrow ? 18 : 42;
+        const padY = narrow ? 18 : 28;
         const spanX = Math.max(120, maxX - minX);
         const spanY = Math.max(100, maxY - minY);
         const fitScale = Math.min(1.45, (width - padX * 2) / spanX, (height - padY * 2) / spanY);
@@ -1018,48 +1285,80 @@
             n.vx = 0; n.vy = 0;
         });
         // Post-fit de-overlap passes guarantee avatars never stack, even on 390px phone screens
-        const postPad = narrow ? 4 : 8;
+        const postPad = narrow ? 4 : 7;
         for (let pass = 0; pass < 10; pass++) {
             collide(postPad);
             for (let i = 0; i < N; i++) {
                 const n = nodes[i];
-                const m = n.r + 8;
+                const m = n.r + 10;
                 n.x = Math.max(m, Math.min(width - m, n.x));
                 n.y = Math.max(m, Math.min(height - m - 16, n.y));
             }
         }
 
-        // Collision-free default labels: show highest-importance hubs & cluster heads without overlapping text or photos
+        // Hub-first multi-direction label placement: prioritize each cluster's top hubs and try below/above/right/left
         const maxLabelChars = narrow ? 15 : 22;
         const labelCharW = narrow ? 5.6 : 6.1;
-        const primaryLabelKeys = new Set();
+        const labelPlacement = new Map(); // key -> { dx, dy, anchor, isHub }
         const placedBoxes = [];
-        const rankedNodes = [...nodes].sort((a, b) =>
-            (b.degree * 3.5 + Math.log1p(b.total) * 1.6) - (a.degree * 3.5 + Math.log1p(a.total) * 1.6)
-        );
-        const maxPrimary = narrow ? 16 : 34;
-        rankedNodes.forEach((n) => {
-            if (primaryLabelKeys.size >= maxPrimary) return;
+        const hubKeys = new Set();
+        clusters.forEach((cl) => {
+            if (cl.members.length >= 4) hubKeys.add(cl.members[0].key);
+        });
+        const importance = (n) => (hubKeys.has(n.key) ? 1000 : 0) + n.degree * 3.5 + Math.log1p(n.total) * 1.8;
+        const rankedNodes = [...nodes].sort((a, b) => importance(b) - importance(a));
+        const maxPrimary = narrow ? 18 : 36;
+
+        function tryPlaceLabel(n, allowSoftNodeTouch) {
             const text = truncate(displayOf(n.taxon).text, maxLabelChars);
-            const hw = Math.max(24, text.length * labelCharW * 0.5) + 4;
-            const bx1 = n.x - hw, bx2 = n.x + hw;
-            const by1 = n.y + n.r + 2, by2 = n.y + n.r + 16;
-            if (bx1 < 2 || bx2 > width - 2 || by2 > height - 2) return;
-            // Reject if it overlaps an already-placed label
-            for (let i = 0; i < placedBoxes.length; i++) {
-                const b = placedBoxes[i];
-                if (bx1 < b.x2 && bx2 > b.x1 && by1 < b.y2 && by2 > b.y1) return;
+            const w = Math.max(44, text.length * labelCharW) + 8;
+            const hw = w * 0.5;
+            const r = n.r;
+            const candidates = [
+                { dx: 0, dy: r + 12, anchor: "middle", x1: n.x - hw, x2: n.x + hw, y1: n.y + r + 2, y2: n.y + r + 15 },
+                { dx: 0, dy: -(r + 5), anchor: "middle", x1: n.x - hw, x2: n.x + hw, y1: n.y - r - 16, y2: n.y - r - 3 },
+                { dx: r + 5, dy: 4, anchor: "start", x1: n.x + r + 4, x2: n.x + r + 4 + w, y1: n.y - 6, y2: n.y + 7 },
+                { dx: -(r + 5), dy: 4, anchor: "end", x1: n.x - r - 4 - w, x2: n.x - r - 4, y1: n.y - 6, y2: n.y + 7 },
+            ];
+            let best = null;
+            let bestPenalty = Infinity;
+            for (let ci = 0; ci < candidates.length; ci++) {
+                const c = candidates[ci];
+                if (c.x1 < 2 || c.x2 > width - 2 || c.y1 < 2 || c.y2 > height - 2) continue;
+                let clash = false;
+                for (let i = 0; i < placedBoxes.length; i++) {
+                    const b = placedBoxes[i];
+                    if (c.x1 < b.x2 && c.x2 > b.x1 && c.y1 < b.y2 && c.y2 > b.y1) { clash = true; break; }
+                }
+                if (clash) continue;
+                let penalty = 0;
+                for (let i = 0; i < N; i++) {
+                    const o = nodes[i];
+                    if (o === n) continue;
+                    const cx = Math.max(c.x1, Math.min(o.x, c.x2));
+                    const cy = Math.max(c.y1, Math.min(o.y, c.y2));
+                    const dist = Math.hypot(o.x - cx, o.y - cy);
+                    if (dist < o.r + 1) penalty += (o.r + 2 - dist);
+                }
+                if (!allowSoftNodeTouch && penalty > 0) continue;
+                if (penalty < bestPenalty) {
+                    bestPenalty = penalty;
+                    best = c;
+                    if (penalty === 0) break;
+                }
             }
-            // Reject if it sits directly on top of another node's photo
-            for (let i = 0; i < N; i++) {
-                const o = nodes[i];
-                if (o === n) continue;
-                const cx = Math.max(bx1, Math.min(o.x, bx2));
-                const cy = Math.max(by1, Math.min(o.y, by2));
-                if (Math.hypot(o.x - cx, o.y - cy) < o.r + 1) return;
+            if (!best) return false;
+            placedBoxes.push({ x1: best.x1, y1: best.y1, x2: best.x2, y2: best.y2 });
+            labelPlacement.set(n.key, { dx: best.dx, dy: best.dy, anchor: best.anchor, isHub: hubKeys.has(n.key) });
+            return true;
+        }
+
+        rankedNodes.forEach((n) => {
+            if (labelPlacement.size >= maxPrimary) return;
+            if (!tryPlaceLabel(n, false) && hubKeys.has(n.key)) {
+                // Cluster anchor hubs still get a clean non-overlapping label even in dense cores
+                tryPlaceLabel(n, true);
             }
-            placedBoxes.push({ x1: bx1, y1: by1, x2: bx2, y2: by2 });
-            primaryLabelKeys.add(n.key);
         });
 
         // Build SVG
@@ -1085,19 +1384,41 @@
         const defs = svgEl("defs");
         svg.appendChild(defs);
 
+        // Soft translucent backdrops behind multi-species clusters (size >= 4)
+        const hullsG = svgEl("g", { class: "poll-hulls" });
+        const hullEls = [];
+        const hullDom = [];
+        const hullPad = narrow ? 9 : 13;
+        if (multiCluster) {
+            clusters.forEach((cl, ci) => {
+                if (cl.members.length < 4) return;
+                const color = CLUSTER_COLORS[ci % CLUSTER_COLORS.length];
+                const path = svgEl("path", {
+                    class: "poll-cluster-hull",
+                    fill: color,
+                    stroke: color,
+                });
+                hullsG.appendChild(path);
+                hullEls.push({ node: path, members: cl.members });
+                hullDom.push({ path, members: cl.members });
+            });
+        }
+        svg.appendChild(hullsG);
+
         const linksG = svgEl("g", { class: "poll-links" });
         const linkEls = [];
         const edgeDom = [];
-        const sortedEdges = [...edges].sort((a, b) => a.link.count - b.link.count);
+        const sortedEdges = [...edges].sort((a, b) => Number(a.sameCluster) - Number(b.sameCluster) || a.link.count - b.link.count);
 
         sortedEdges.forEach((e) => {
             const l = e.link;
             const w = Math.max(1.5, +(strokeWidth(l.count, maxCount) * 0.72).toFixed(2));
             const op = strokeOpacity(l.count, maxCount);
             const color = GROUP_COLORS[l.group] || "#7db0ff";
+            const isBridge = multiCluster && !e.sameCluster;
 
             const g = svgEl("g", {
-                class: "poll-link",
+                class: "poll-link" + (isBridge ? " is-bridge" : ""),
                 tabindex: "0",
                 role: "button",
                 "aria-label": `${displayOf(DATA.insects[l.insect]).text} visiting ${displayOf(DATA.plants[l.plant]).text}: ${l.count} ${l.count === 1 ? "observation" : "observations"}`,
@@ -1106,7 +1427,7 @@
             const line = svgEl("line", {
                 class: "poll-link-stroke",
                 stroke: color,
-                "stroke-width": w,
+                "stroke-width": isBridge ? Math.max(1.1, +(w * 0.78).toFixed(2)) : w,
                 "stroke-opacity": op,
             });
             const title = svgEl("title");
@@ -1126,6 +1447,7 @@
         svg.appendChild(linksG);
 
         const nodesG = svgEl("g", { class: "poll-nodes" });
+        const labelsG = svgEl("g", { class: "poll-labels" });
         const nodeEls = [];
         const nodeDom = [];
         let suppressClickUntil = 0;
@@ -1137,6 +1459,9 @@
         const livePad = Math.max(4, collPad * Math.max(0.6, fitScale));
 
         function paintPositions() {
+            for (let i = 0; i < hullDom.length; i++) {
+                hullDom[i].path.setAttribute("d", clusterHullPath(hullDom[i].members, hullPad));
+            }
             for (let i = 0; i < edgeDom.length; i++) {
                 const { edge, hit, line } = edgeDom[i];
                 const x1 = edge.a.x.toFixed(1), y1 = edge.a.y.toFixed(1);
@@ -1147,15 +1472,17 @@
                 line.setAttribute("x2", x2); line.setAttribute("y2", y2);
             }
             for (let i = 0; i < nodeDom.length; i++) {
-                const { n, g } = nodeDom[i];
+                const { n, g, label, dx, dy } = nodeDom[i];
                 g.setAttribute("transform", `translate(${n.x.toFixed(1)},${n.y.toFixed(1)})`);
+                label.setAttribute("x", (n.x + dx).toFixed(1));
+                label.setAttribute("y", (n.y + dy).toFixed(1));
             }
         }
 
         function runLiveLoop() {
             if (rafId !== null) return;
             const tick = () => {
-                stepSim(liveAlpha, liveRepulse, liveRest, width * 0.5, height * 0.5, gxPre * 0.7, gyPre * 0.7, livePad, true);
+                stepSim(liveAlpha, liveRepulse, liveRest, width * 0.5, height * 0.5, gxPre * 0.7, gyPre * 0.7, livePad, true, false);
                 paintPositions();
                 liveAlpha *= 0.94;
                 if (liveAlpha > 0.012 || nodes.some((n) => n.fx !== null)) {
@@ -1229,17 +1556,18 @@
                 g.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 4, fill: ringColor }));
             }
 
-            const isPrimary = primaryLabelKeys.has(n.key);
+            const place = labelPlacement.get(n.key);
+            const ldx = place ? place.dx : 0;
+            const ldy = place ? place.dy : r + 12;
             const label = svgEl("text", {
-                class: "poll-net-label" + (disp.scientific ? " scientific" : "") + (isPrimary ? "" : " is-secondary"),
-                x: 0,
-                y: r + 12,
-                "text-anchor": "middle",
+                class: "poll-net-label" + (disp.scientific ? " scientific" : "") + (place ? (place.isHub ? " is-hub" : "") : " is-secondary"),
+                "text-anchor": place ? place.anchor : "middle",
             });
             label.textContent = truncate(disp.text, narrow ? 16 : 22);
             const title = svgEl("title");
             title.textContent = `${disp.text}${n.taxon?.common_name && n.taxon?.name ? ` (${n.taxon.name})` : ""} — ${n.total} ${n.total === 1 ? "interaction" : "interactions"}`;
-            g.append(title, label);
+            g.append(title);
+            labelsG.appendChild(label);
 
             const target = { type: n.type, id: n.id };
             g.addEventListener("pointerenter", () => { hovered = target; applyHighlight(); });
@@ -1291,15 +1619,15 @@
             });
 
             nodesG.appendChild(g);
-            nodeEls.push({ node: g, type: n.type, id: n.id });
-            nodeDom.push({ n, g });
+            nodeEls.push({ node: g, label, type: n.type, id: n.id });
+            nodeDom.push({ n, g, label, dx: ldx, dy: ldy });
         });
 
-        svg.appendChild(nodesG);
+        svg.append(nodesG, labelsG);
         paintPositions();
         stageEl.appendChild(svg);
 
-        rendered = { links, linkEls, nodeEls };
+        rendered = { links, linkEls, nodeEls, hullEls };
         applyHighlight();
         renderLegend(maxCount, nodes.some((n) => n.type === "plant" && n.taxon?.introduced), "network");
     }

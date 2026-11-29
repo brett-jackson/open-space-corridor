@@ -1224,6 +1224,16 @@ html { scroll-behavior: smooth; }
 .poll-scope-note[hidden] { display: none !important; }
 .poll-obs-where.is-local { color: #9be09e; }
 .poll-net-svg { touch-action: none; user-select: none; }
+.poll-hulls { pointer-events: none; }
+.poll-cluster-hull {
+    fill-opacity: 0.075;
+    stroke-width: 1.25;
+    stroke-opacity: 0.24;
+    transition: opacity 0.18s ease, fill-opacity 0.18s ease, stroke-opacity 0.18s ease;
+}
+.poll-cluster-hull.is-active { fill-opacity: 0.13; stroke-opacity: 0.44; }
+.poll-cluster-hull.is-dim { opacity: 0.2; }
+.poll-link.is-bridge:not(.is-active):not(:hover) .poll-link-stroke { opacity: 0.32; }
 .poll-net-node { cursor: grab; outline: none; transition: opacity 0.16s ease; }
 .poll-net-node.is-dragging { cursor: grabbing; }
 .poll-net-node.is-dim { opacity: 0.16; }
@@ -1239,11 +1249,13 @@ html { scroll-behavior: smooth; }
     stroke-linejoin: round;
     transition: opacity 0.14s ease;
 }
+.poll-net-label.is-hub { font-weight: 600; fill: #fff; stroke-width: 4.5px; }
 .poll-net-label.is-secondary { opacity: 0; }
-.poll-net-node:hover .poll-net-label,
-.poll-net-node.is-active .poll-net-label,
-.poll-net-node.is-selected .poll-net-label { opacity: 1; }
-.poll-net-node.is-selected .poll-net-label { font-weight: 600; }
+.poll-net-label.is-dim { opacity: 0.14; }
+.poll-net-label.is-secondary.is-dim { opacity: 0; }
+.poll-net-label.is-active,
+.poll-net-label.is-selected { opacity: 1; }
+.poll-net-label.is-selected { font-weight: 600; fill: #fff; }
 .poll-legend-shape {
     display: inline-block;
     width: 11px;
