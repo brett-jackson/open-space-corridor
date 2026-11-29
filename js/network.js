@@ -13,6 +13,7 @@ const NETWORK_STEPS = 28;         // samples along each curve
 const NETWORK_LOW_EFFORT = 30;    // fewer observations of a group than this: "more data needed"
 
 const LINK_NEIGHBORS = 3;         // join each space to its nearest few spaces
+const LINK_COLINEAR_COS = Math.cos((135 * Math.PI) / 180); // drop a link if another space sits nearly straight between the two
 const LINK_MIN_WEIGHT = 2.2;      // px, single-group mode, least alike pair with enough records
 const LINK_MAX_WEIGHT = 10;       // px, single-group mode, most alike pair
 const MULTI_MIN_WEIGHT = 1.8;     // px, multi-group parallel strand minimum
@@ -32,7 +33,21 @@ function spaceDistanceKm(a, b) {
     return Math.hypot(dlat, dlng);
 }
 
-// Every linked pair for a group: each space joined to its nearest few, as unordered pairs.
+// True when another space sits nearly straight between a and b (∠ACB > 135°), so the corridor runs through it
+function isBlockedByIntermediate(a, b, spaces) {
+    const dab = spaceDistanceKm(a, b);
+    if (dab === 0) return false;
+    return spaces.some((c) => {
+        if (c === a || c === b) return false;
+        const dac = spaceDistanceKm(a, c);
+        const dbc = spaceDistanceKm(b, c);
+        if (dac === 0 || dbc === 0) return false;
+        return (dac * dac + dbc * dbc - dab * dab) / (2 * dac * dbc) < LINK_COLINEAR_COS;
+    });
+}
+
+// Every linked pair for a group: each space joined to its nearest few, minus links that leapfrog
+// an intermediate space directly between them, as unordered pairs.
 // Each link: { a, b, shared, sizeA, sizeB, similarity (0-1, or null when either list is
 // empty), thin: either space has too few observations of the group for the similarity to
 // mean much, gap: the pair can't be compared, shares nothing yet, or is thin (drawn dashed),
@@ -49,7 +64,9 @@ function corridorLinks(spaces, data, group) {
                 pairs.set(p.id + "|" + q.id, [p, q]);
             });
     });
-    return [...pairs.values()].map(([a, b]) => {
+    return [...pairs.values()]
+        .filter(([a, b]) => !isBlockedByIntermediate(a, b, spaces))
+        .map(([a, b]) => {
         const sa = speciesAt(a), sb = speciesAt(b);
         const shared = [...sa].filter((id) => sb.has(id)).length;
         const comparable = sa.size > 0 && sb.size > 0;
