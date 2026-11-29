@@ -154,5 +154,16 @@ window.SPACES = [
       39.9696,
       -105.0539
     ]
+  },
+  {
+    "id": "great-western-reservoir",
+    "title": "Great Western Reservoir Open Space",
+    "subtitle": "Broomfield, Colorado",
+    "place_id": 243753,
+    "description": "",
+    "location": [
+      39.8986,
+      -105.1557
+    ]
   }
 ];
