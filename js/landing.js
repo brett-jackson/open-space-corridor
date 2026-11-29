@@ -276,7 +276,7 @@ function comparisonGroupBlock(a, b, group_id, show_heading) {
     const similarity = link?.similarity ?? equal_effort ?? (at_a.size + at_b.size > 0 ? (2 * shared.length) / (at_a.size + at_b.size) : null);
     const thin = link ? link.thin : [a, b].some((spc) => spaceEffort(NETWORK_DATA, spc.id, group_id).low);
 
-    const alike = similarity !== null && !thin && shared.length > 0 ? ` · ${Math.round(similarity * 100)}% alike at equal effort` : "";
+    const alike = similarity !== null && !thin && shared.length > 0 ? ` · ${Math.round(similarity * 100)}% alike` : "";
     const parts = [];
     if (show_heading) parts.push(el("h3", "panel-heading panel-heading-group net-" + group_id, "Native " + groupLabel(group_id)));
     parts.push(el("p", "panel-lede", `${shared.length} native ${groupUnit(group_id, shared.length)} seen at both${alike}.`));
@@ -395,7 +395,10 @@ function makeMarker(spc) {
     a.href = spaceHref(spc);
     a.setAttribute("aria-label", `${spc.title}: show summary`);
     const photo = spc.thumb || spc.image;
-    a.appendChild(photo ? Object.assign(el("img"), { src: photo, alt: "" }) : el("div", "placeholder"));
+    a.appendChild(Object.assign(el("img", photo ? null : "map-card-fallback"), {
+        src: photo || "images/favicon.png",
+        alt: "",
+    }));
     const label = el("span", "map-label", shortName(spc));
     label.setAttribute("aria-hidden", "true");
     const wrap = el("div");

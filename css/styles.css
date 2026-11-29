@@ -638,6 +638,7 @@ a.network-flag:focus-visible { outline: 3px solid var(--hover-outline); outline-
 .map-card:hover, .map-card:focus-visible { border-color: var(--hover-outline); outline: none; }
 /* Leaflet forces width: auto on marker images, so out-rank its selector */
 .leaflet-container .leaflet-marker-pane .map-card img, .map-card .placeholder { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--outline); }
+.leaflet-container .leaflet-marker-pane .map-card img.map-card-fallback { object-fit: contain; padding: 1px; background: #000; filter: grayscale(100%) brightness(1.15) contrast(1.15); }
 @media (prefers-reduced-motion: reduce) { .map-card { transition: none; } }
 
 /* Space pages: a sticky sidebar of section links beside normally scrolling content */
