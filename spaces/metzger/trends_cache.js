@@ -30,7 +30,7 @@ const TRENDS_CACHE = {
   },
   "interval": "month",
   "latest": {
-    "observations": 1273,
+    "observations": 1274,
     "observers": 80,
     "species": 339
   },
@@ -536,5 +536,5 @@ const TRENDS_CACHE = {
       }
     ]
   },
-  "updated": "2026-11-28"
+  "updated": "2026-11-30"
 };
