@@ -351,7 +351,7 @@ window.FEATURED_SPECIES = {
     "name": "Xema sabini",
     "common_name": "Sabine's Gull",
     "photo": "https://inaturalist-open-data.s3.amazonaws.com/photos/154354360/square.jpeg",
-    "attribution": "(c) Jennysweatt, certains droits r\u00e9serv\u00e9s (CC BY-NC), publi\u00e9es par Jennysweatt",
+    "attribution": "(c) Jennysweatt, some rights reserved (CC BY-NC), uploaded by Jennysweatt",
     "count": 7,
     "ebird_count": 5,
     "ebird_only": false,
@@ -926,7 +926,7 @@ window.FEATURED_SPECIES = {
     "count": 17,
     "ebird_count": 0,
     "ebird_only": false,
-    "research_grade": 16,
+    "research_grade": 17,
     "spaces": 5,
     "score": 0.163022
    },
