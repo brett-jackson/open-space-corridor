@@ -6,7 +6,7 @@ const TRENDS_CACHE = {
   "latest": {
     "observations": 351,
     "observers": 75,
-    "species": 173
+    "species": 172
   },
   "observations": {
     "2016-08": 1,
@@ -379,13 +379,13 @@ const TRENDS_CACHE = {
     "2026-02": 105,
     "2026-03": 116,
     "2026-04": 121,
-    "2026-05": 146,
-    "2026-06": 147,
-    "2026-07": 154,
-    "2026-08": 160,
-    "2026-09": 167,
-    "2026-10": 170,
-    "2026-11": 171
+    "2026-05": 145,
+    "2026-06": 146,
+    "2026-07": 153,
+    "2026-08": 159,
+    "2026-09": 166,
+    "2026-10": 169,
+    "2026-11": 170
   },
   "top_observers": {
     "observations": [
@@ -393,7 +393,7 @@ const TRENDS_CACHE = {
         "icon_url": "https://static.inaturalist.org/attachments/users/icons/1026961/d6d7600f1f60e263e4503cc658282b35-medium.jpeg?1742239016",
         "login": "christian_couch",
         "observation_count": 132,
-        "species_count": 78
+        "species_count": 77
       },
       {
         "icon_url": "https://static.inaturalist.org/attachments/users/icons/3481177/medium.jpeg?1597763293",
@@ -413,7 +413,7 @@ const TRENDS_CACHE = {
         "icon_url": "https://static.inaturalist.org/attachments/users/icons/1026961/d6d7600f1f60e263e4503cc658282b35-medium.jpeg?1742239016",
         "login": "christian_couch",
         "observation_count": 132,
-        "species_count": 78
+        "species_count": 77
       },
       {
         "icon_url": "https://static.inaturalist.org/attachments/users/icons/3481177/medium.jpeg?1597763293",
@@ -429,5 +429,5 @@ const TRENDS_CACHE = {
       }
     ]
   },
-  "updated": "2026-12-11"
+  "updated": "2026-12-15"
 };
