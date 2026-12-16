@@ -10,7 +10,7 @@ window.HELP_TASKS = {
   "metzger": {
    "phenology": 408,
    "pollinator_plants": 13,
-   "needs_id": 375
+   "needs_id": 373
   },
   "plaster-reservoir": {
    "phenology": 167,
@@ -40,7 +40,7 @@ window.HELP_TASKS = {
   "lac-amora": {
    "phenology": 127,
    "pollinator_plants": 3,
-   "needs_id": 104
+   "needs_id": 103
   },
   "ridgeview": {
    "phenology": 200,
