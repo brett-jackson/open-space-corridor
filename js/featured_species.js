@@ -855,7 +855,7 @@ window.FEATURED_SPECIES = {
     "name": "Vicia americana",
     "common_name": "American vetch",
     "photo": "https://inaturalist-open-data.s3.amazonaws.com/photos/71578389/square.jpg",
-    "attribution": "(c) Andrea Romero, \u0434\u0435\u044f\u043a\u0456 \u043f\u0440\u0430\u0432\u0430 \u0437\u0430\u0445\u0438\u0449\u0435\u043d\u0456 (CC BY), uploaded by Andrea Romero",
+    "attribution": "(c) Andrea Romero, some rights reserved (CC BY), uploaded by Andrea Romero",
     "count": 4,
     "ebird_count": 0,
     "ebird_only": false,
