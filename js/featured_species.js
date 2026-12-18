@@ -1080,7 +1080,7 @@ window.FEATURED_SPECIES = {
     "name": "Amaranthus retroflexus",
     "common_name": "Redroot Amaranth",
     "photo": "https://inaturalist-open-data.s3.amazonaws.com/photos/92981720/square.jpeg",
-    "attribution": "(c) Alexander Rumpel, some rights reserved (CC BY-NC), uploaded by Alexander Rumpel",
+    "attribution": "(c) Alexander Rumpel, baz\u0131 haklar\u0131 sakl\u0131d\u0131r (CC BY-NC), y\u00fckleyen: Alexander Rumpel",
     "count": 1,
     "ebird_count": 0,
     "ebird_only": false,
